@@ -25,5 +25,5 @@ This project uses a local namespace-based identity model.
 ## Operational Security
 
 - Keep PostgreSQL credentials in environment variables.
-- Restrict network access to `5432` when deploying outside local machine.
+- Restrict network access to the published PostgreSQL port (`5433` on the host, `5432` inside Compose) when deploying outside local machine.
 - Treat LM Studio/OpenAI-compatible endpoint as an internal dependency; avoid exposing it publicly.

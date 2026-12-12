@@ -169,6 +169,8 @@ LOG_LEVEL=INFO
 
 ## Step 5 — Start the Stack
 
+**Upgrading from PostgreSQL 15?** [Back up and migrate your database](docs/reference/docker-reference.md#upgrading-from-postgresql-15) before starting the new stack. PostgreSQL 19 uses a separate volume.
+
 Make sure Docker Desktop is running, then from the project root:
 
 ```bash
