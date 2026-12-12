@@ -112,11 +112,20 @@ See [docs/getting-started/02-configuration.md](docs/getting-started/02-configura
 
 ## Screenshots
 
+These screenshots show the desktop and mobile layouts with sample data.
+
 ### Dashboard
 ![Dashboard](docs/assets/dashboard.PNG)
 
 ### Memory Management
 ![Memory Management](docs/assets/memory.PNG)
+
+<details>
+<summary>Mobile dashboard in dark mode</summary>
+
+<img src="docs/assets/dashboard-mobile.PNG" alt="Mobile dashboard with memory activity and recent memories" width="390">
+
+</details>
 
 ## Architecture
 

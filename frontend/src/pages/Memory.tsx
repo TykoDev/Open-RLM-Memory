@@ -65,14 +65,13 @@ export function MemoryPage() {
         <option value="">All types</option>
         {types.map(value => <option value={value} key={value}>{value.replace("_", " ")}</option>)}
       </select>
+      <select aria-label="Page size" value={size} onChange={event => { setPage(0); setSize(Number(event.target.value)); }}>
+        {[5, 10, 50].map(n => <option key={n} value={n}>{n} per page</option>)}
+      </select>
     </div>
     {failure && <p role="alert">Couldn’t delete this memory. Please try again.</p>}
-    <section className="panel recent">
-      <div className="between"><h2>{query ? "Search results" : "All memories"}</h2>
-        <select aria-label="Page size" value={size} onChange={event => { setPage(0); setSize(Number(event.target.value)); }}>
-          {[5, 10, 50].map(n => <option key={n} value={n}>{n} per page</option>)}
-        </select>
-      </div>
+    <section className="library">
+      <h2 className="sr-only">{query ? "Search results" : "All memories"}</h2>
       {results?.length ? <>
         {results.slice(page * size, (page + 1) * size).map(memory =>
           <MemoryCard key={memory.id} memory={memory} onDelete={() => remove(memory.id)} />)}

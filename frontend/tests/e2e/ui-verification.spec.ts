@@ -30,7 +30,12 @@ test.beforeEach(async ({ page }) => {
 test("Root Dashboard loads correctly and switches namespace", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Review project notes")).toBeVisible();
-  await page.getByLabel("Activity period").selectOption("7");
+  const week = page.getByRole("button", { name: "Last 7 days" });
+  await week.click();
+  await expect(week).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Model configuration" }).click();
+  await expect(page.getByRole("dialog")).toContainText("test-embedding");
+  await page.keyboard.press("Escape");
   await page.getByTitle("Switch namespace").click();
   await page.getByRole("menuitem", { name: "other" }).click();
   await expect(page.getByText("Add a memory to see it here.")).toBeVisible();

@@ -10,14 +10,14 @@ export function MemoryCard({ memory, onDelete }: { memory: MemoryResult; onDelet
   return <article>
     <div className="row">
       <button className="record" aria-expanded={expanded} onClick={() => toggle(!expanded)}>
-        <span className={"tile " + type}><Icon /></span>
+        <span className={"type-icon " + type}><Icon /></span>
         <span className="excerpt">{content}</span>
-        <span className={"kind " + type}>{type.replace("_", " ")}</span>
+        <span className="kind">{type.replace("_", " ")}</span>
         <time title={date.toLocaleString()}>{date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</time>
         <ChevronDown />
       </button>
       {onDelete && <button className="icon danger" onClick={onDelete} aria-label="Delete memory"><Trash2 /></button>}
     </div>
-    {expanded && <div className="detail">{content}<p>{tags.map(tag => "#" + tag).join("  ")}</p></div>}
+    {expanded && tags.length > 0 && <p className="detail">{tags.map(tag => "#" + tag).join("  ")}</p>}
   </article>;
 }

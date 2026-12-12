@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { ArrowRight, BrainCircuit, CalendarPlus, Cpu, Database, HardDrive, Network, Zap } from "lucide-react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { ArrowRight, BrainCircuit, ChevronDown, Network, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { memoryService } from "@/services/memoryService";
-import { Wave } from "@/components/Dashboard/Wave";
 import { AddMemory } from "@/components/Dashboard/AddMemory";
 import { MemoryCard } from "@/components/common/MemoryCard";
 import type { MemoryResult, MemoryStats, ServerConfig } from "@/types";
@@ -24,39 +24,55 @@ export function Dashboard() {
   }, [revision]);
 
   const metrics = [
-    { label: "Total memories", value: stats?.total_memories, icon: Database, color: "purple" },
-    { label: "Added today", value: stats?.entries_today, icon: CalendarPlus, color: "green" },
-    { label: "Storage used", value: stats?.storage_size, unit: "MB", icon: HardDrive, color: "blue" },
-    { label: "Cache hits", value: stats?.cache_hits_24h, icon: Zap, color: "orange", note: "24h · server" },
+    { label: "Total memories", value: stats?.total_memories },
+    { label: "Added today", value: stats?.entries_today },
+    { label: "Storage used", value: stats?.storage_size, unit: "MB" },
+    { label: "Server cache hits", value: stats?.cache_hits_24h, unit: "/ 24h" },
   ];
 
   return <>
     <div className="between heading">
-      <div className="title"><h1>Dashboard</h1>
-        <span className={stats ? "online" : "offline"}>{stats ? "Connected" : stats === null ? "Offline" : "Connecting"}</span>
+      <h1>Dashboard</h1>
+      <div className="actions">
+        <Dialog.Root>
+          <Dialog.Trigger className="connection" title="Model configuration" aria-label="Model configuration">
+            <span className={stats ? "online" : "offline"} />
+            {stats ? "Connected" : stats === null ? "Offline" : "Connecting"} <ChevronDown />
+          </Dialog.Trigger>
+          <Dialog.Portal>
+            <Dialog.Overlay className="overlay" />
+            <Dialog.Content className="panel modal" aria-describedby={undefined}>
+              <div className="between">
+                <Dialog.Title>Model configuration</Dialog.Title>
+                <Dialog.Close className="icon" aria-label="Close"><X /></Dialog.Close>
+              </div>
+              {config ? <>
+                <div className="model"><BrainCircuit /><div>
+                  <p>Language model</p><b>{config.llm.model}</b><small>{config.llm.base_url}</small>
+                </div></div>
+                <div className="model"><Network /><div>
+                  <p>Embedding model · {config.embedding.dimensions.toLocaleString()} dimensions</p>
+                  <b>{config.embedding.model}</b><small>{config.embedding.base_url}</small>
+                </div></div>
+              </> : <p className="empty">{config === null ? "Configuration unavailable" : "Loading…"}</p>}
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+        <AddMemory onSave={() => refresh(value => value + 1)} />
       </div>
-      <AddMemory onSave={() => refresh(value => value + 1)} />
     </div>
     {stats === null && <div role="alert">Couldn’t load memory statistics. <button onClick={() => refresh(value => value + 1)}>Retry</button></div>}
-    <div className="metrics">
-      {metrics.map(({ label, value, unit, icon: Icon, color, note }) =>
-        <section key={label} className="panel metric">
-          <div className={'tile ' + color}><Icon /></div>
-          <div><p>{label} {note && <small>{note}</small>}</p><strong>{value?.toLocaleString() ?? "—"}</strong>{unit && <span> {unit}</span>}</div>
-        </section>)}
-    </div>
-    <div className="insights">
-      <Suspense fallback={<div className="panel activity" />}><Activity activity={stats?.activity ?? []} /></Suspense>
-      <section className="panel models">
-        <div className="art"><Wave /><h2>Model configuration</h2></div>
-        {config ? <>
-          <div className="model"><BrainCircuit /><div><p>Language model</p><b>{config.llm.model}</b><small>{config.llm.base_url}</small></div></div>
-          <div className="model"><Network /><div><p>Embedding model</p><b>{config.embedding.model}</b><small>{config.embedding.base_url}</small></div></div>
-          <div className="dimensions"><Cpu />{config.embedding.dimensions.toLocaleString()} dimensions</div>
-        </> : <p className="empty">{config === null ? "Configuration unavailable" : "Loading…"}</p>}
-      </section>
-    </div>
-    <section className="panel recent">
+    <dl className="metrics">
+      {metrics.map(({ label, value, unit }) =>
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value?.toLocaleString() ?? "—"}{unit && <span> {unit}</span>}</dd>
+        </div>)}
+    </dl>
+    <Suspense fallback={<div className="activity" />}>
+      <Activity activity={stats?.activity ?? []} />
+    </Suspense>
+    <section className="recent">
       <div className="between"><h2>Recent memories</h2><Link to="/memory">View all <ArrowRight /></Link></div>
       {recent?.length ? recent.map(memory => <MemoryCard key={memory.id} memory={memory} />) :
         <p className="empty">{recent === undefined ? "Loading…" : recent === null ? "Couldn’t load recent memories" : "Add a memory to see it here."}</p>}
