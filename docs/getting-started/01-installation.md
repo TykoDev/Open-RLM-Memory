@@ -20,13 +20,15 @@ Set `OPENAI_BASE_URL` in `.env` to your model server (for example `http://<your-
 
 ## Start with Docker Compose
 
+**Upgrading from PostgreSQL 15?** [Back up and migrate your database](../reference/docker-reference.md#upgrading-from-postgresql-15) before starting the new stack. PostgreSQL 19 uses a separate volume.
+
 ```bash
 docker-compose up -d
 ```
 
 Services started:
 
-- `postgres` on `5432`
+- `postgres` (PostgreSQL 19 with pgvector) on host port `5433` and container port `5432`
 - `app` (FastAPI + React static assets) on `8000`
 
 ## Verify

@@ -27,7 +27,7 @@ Complete reference of all package dependencies and requirements.
 ### Version Compatibility Matrix
 *   **Python**: 3.11+ required.
 *   **Node**: 24+ required.
-*   **Postgres**: 15+ required for `pgvector` compatibility.
+*   **Postgres**: Compose runs PostgreSQL 19 with the `pgvector` extension.
 
 ### Dependency Update Guidelines
 1.  **Check for updates**:

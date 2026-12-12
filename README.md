@@ -33,6 +33,8 @@ Open RLM Memory (Open Recursive Language Model Memory) is a Model Context Protoc
 
 ### Quick Start
 
+**Upgrading from PostgreSQL 15?** [Back up and migrate your database](docs/reference/docker-reference.md#upgrading-from-postgresql-15) before starting the new stack. PostgreSQL 19 uses a separate volume.
+
 ```bash
 # 1. Clone repository
 git clone https://github.com/TykoDev/open-rlm-memory.git

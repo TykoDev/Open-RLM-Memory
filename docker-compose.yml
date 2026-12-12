@@ -3,19 +3,19 @@ name: open-rlm-memory
 services:
   postgres:
     container_name: open-rlm-memory-postgres
-    image: pgvector/pgvector:pg15
+    image: pgvector/pgvector:pg19
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-rlm_memory}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
     volumes:
-      - open_rlm_memory_postgres_data:/var/lib/postgresql/data
+      - open_rlm_memory_postgres19_data:/var/lib/postgresql
     ports:
       - "5433:5432"
     networks:
       - open_rlm_memory_network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "${POSTGRES_USER:-postgres}", "-d", "${POSTGRES_DB:-rlm_memory}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -48,7 +48,7 @@ services:
         condition: service_healthy
 
 volumes:
-  open_rlm_memory_postgres_data:
+  open_rlm_memory_postgres19_data:
 
 networks:
   open_rlm_memory_network:
