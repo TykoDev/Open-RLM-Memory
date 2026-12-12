@@ -17,8 +17,8 @@
 - Backend routers: `backend/app/api/routers`.
 - MCP HTTP router: `backend/app/api/routers/mcp.py` (streamable HTTP at `/mcp`).
 - Backend services: `backend/app/services`; models: `backend/app/models`.
-- Frontend: `frontend/src` (React 18, TypeScript, Vite, Tailwind).
-- Frontend state stores: `frontend/src/store` (`memoryStore`).
+- Frontend: `frontend/src` (React 19, TypeScript 7, Vite 8, Tailwind 4).
+- Frontend state: page-local hooks, namespace switching in `AppLayout`.
 - Frontend API wrapper: `frontend/src/services/api.ts`.
 - Backend tests: `backend/tests`; frontend unit tests: `frontend/src/**/__tests__` and `*.test.tsx`.
 - Frontend E2E tests: `frontend/tests/e2e`.

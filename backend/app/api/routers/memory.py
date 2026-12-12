@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -215,10 +215,17 @@ async def get_memory_stats(
 
     start_of_day = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).replace(tzinfo=None)
 
-    result_today = await db.execute(
-        select(func.count(Memory.id)).where(Memory.user_id == user_id).where(Memory.created_at >= start_of_day)
+    first_day = start_of_day - timedelta(days=29)
+    day = func.date(Memory.created_at)
+    rows = await db.execute(
+        select(day, func.count(Memory.id))
+        .where(Memory.user_id == user_id, Memory.created_at >= first_day)
+        .group_by(day)
     )
-    entries_today = result_today.scalar() or 0
+    counts = {str(date): count for date, count in rows}
+    dates = [(first_day + timedelta(days=index)).date().isoformat() for index in range(30)]
+    activity = [{"date": date, "count": counts.get(date, 0)} for date in dates]
+    entries_today = activity[-1]["count"]
 
     result_size = await db.execute(select(func.sum(func.length(Memory.content))).where(Memory.user_id == user_id))
     size_bytes = result_size.scalar() or 0
@@ -230,6 +237,7 @@ async def get_memory_stats(
         "total_memories": total_memories,
         "storage_size": size_mb,
         "entries_today": entries_today,
+        "activity": activity,
         "cache_hits_24h": cache_stats.get("hits_last_24h", 0),
     }
 

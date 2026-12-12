@@ -1,170 +1,65 @@
-import React, { useState, useEffect } from 'react';
-import { memoryService } from '@/services/memoryService';
-import { StatCard } from '@/components/common/StatCard';
-import { MaterialIcon } from '@/components/common/MaterialIcon';
-import { Card } from '@/components/ui/card';
-import { IconBox } from '@/components/common/IconBox';
+import { lazy, Suspense, useEffect, useState } from "react";
+import { ArrowRight, BrainCircuit, CalendarPlus, Cpu, Database, HardDrive, Network, Zap } from "lucide-react";
+import { Link } from "react-router-dom";
+import { memoryService } from "@/services/memoryService";
+import { Wave } from "@/components/Dashboard/Wave";
+import { AddMemory } from "@/components/Dashboard/AddMemory";
+import { MemoryCard } from "@/components/common/MemoryCard";
+import type { MemoryResult, MemoryStats, ServerConfig } from "@/types";
 
-import { MemoryResult, MemoryStats, ServerConfig } from '@/types';
+const Activity = lazy(() => import("@/components/Dashboard/Activity"));
 
-const NAMESPACE_KEY = 'memory-namespace';
-const getNamespace = (): string => {
-  const value = localStorage.getItem(NAMESPACE_KEY) ?? 'local';
-  return value.trim().toLowerCase() || 'local';
-};
-
-export const Dashboard: React.FC = () => {
-  const [namespace, setNamespace] = useState(getNamespace);
-
-  const [stats, setStats] = useState<MemoryStats>({
-    total_memories: 0,
-    storage_size: 0,
-    entries_today: 0,
-    cache_hits_24h: 0,
-  });
-  const [recentMemories, setRecentMemories] = useState<MemoryResult[]>([]);
-  const [config, setConfig] = useState<ServerConfig | null>(null);
+export function Dashboard() {
+  const [revision, refresh] = useState(0);
+  const [stats, setStats] = useState<MemoryStats | null>();
+  const [recent, setRecent] = useState<MemoryResult[] | null>();
+  const [config, setConfig] = useState<ServerConfig | null>();
 
   useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === NAMESPACE_KEY) setNamespace(getNamespace());
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
+    let active = true;
+    memoryService.getStats().then(data => active && setStats(data)).catch(() => active && setStats(null));
+    memoryService.list(5).then(data => active && setRecent(data.results)).catch(() => active && setRecent(null));
+    memoryService.getConfig().then(data => active && setConfig(data)).catch(() => active && setConfig(null));
+    return () => { active = false; };
+  }, [revision]);
 
-  useEffect(() => {
-    memoryService.getStats().then(setStats).catch(console.error);
-    memoryService.list(5, 0).then((response) => setRecentMemories(response.results)).catch(console.error);
-    memoryService.getConfig().then(setConfig).catch(console.error);
-  }, [namespace]);
+  const metrics = [
+    { label: "Total memories", value: stats?.total_memories, icon: Database, color: "purple" },
+    { label: "Added today", value: stats?.entries_today, icon: CalendarPlus, color: "green" },
+    { label: "Storage used", value: stats?.storage_size, unit: "MB", icon: HardDrive, color: "blue" },
+    { label: "Cache hits", value: stats?.cache_hits_24h, icon: Zap, color: "orange", note: "24h · server" },
+  ];
 
-  const allocatedStorageMb = 1024;
-  const usedStorageMb = Number(stats.storage_size ?? 0);
-
-  return (
-    <div>
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-        <div>
-          <h1 className="text-3xl font-heading font-bold text-foreground mb-1 engraved-text">Welcome, {namespace}</h1>
-          <p className="text-muted-foreground font-light text-sm">Access your local memory namespace and semantic search.</p>
-        </div>
-        <div className="flex items-center gap-2 px-3 py-1.5 bg-surface-main border border-border-main rounded-sm shadow-sm">
-          <span className="w-2 h-2 rounded-full bg-[var(--status-success-text)] shadow-[0_0_8px_var(--status-success-glow)]"></span>
-          <span className="text-xs font-bold uppercase tracking-wider text-[var(--status-success-text)]">Connected</span>
-        </div>
-      </header>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        <StatCard
-          label="Total Memories"
-          value={stats.total_memories.toLocaleString()}
-          icon="memory_alt"
-        />
-        <StatCard
-          label="Storage Used"
-          value={usedStorageMb.toLocaleString()}
-          unit="MB"
-          icon="cloud_queue"
-          subtext={`of ${allocatedStorageMb.toLocaleString()} MB allocated`}
-        />
-        <StatCard
-          label="Memories Added Today"
-          value={stats.entries_today}
-          icon="history"
-          subtext="Last 24 hours"
-        />
-        <StatCard
-          label="Cache Hits (24h)"
-          value={stats.cache_hits_24h ?? 0}
-          unit="hits"
-          icon="bolt"
-          subtext="Search cache utilization"
-        />
+  return <>
+    <div className="between heading">
+      <div className="title"><h1>Dashboard</h1>
+        <span className={stats ? "online" : "offline"}>{stats ? "Connected" : stats === null ? "Offline" : "Connecting"}</span>
       </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-        <Card className="matte-surface p-6 relative overflow-hidden">
-          <div className="flex justify-between items-start mb-4">
-            <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">LLM Model</p>
-            <IconBox variant="default">
-              <MaterialIcon icon="psychology" />
-            </IconBox>
-          </div>
-          {config ? (
-            <div className="space-y-2 font-mono text-xs">
-              <div>
-                <span className="text-muted-foreground">Model: </span>
-                <span className="text-foreground break-all">{config.llm.model}</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground">Endpoint: </span>
-                <span className="text-foreground break-all">{config.llm.base_url}</span>
-              </div>
-            </div>
-          ) : (
-            <div className="text-xs text-muted-foreground font-mono">Loading...</div>
-          )}
-        </Card>
-
-        <Card className="matte-surface p-6 relative overflow-hidden">
-          <div className="flex justify-between items-start mb-4">
-            <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Embedding Model</p>
-            <IconBox variant="default">
-              <MaterialIcon icon="hub" />
-            </IconBox>
-          </div>
-          {config ? (
-            <div className="space-y-2 font-mono text-xs">
-              <div>
-                <span className="text-muted-foreground">Model: </span>
-                <span className="text-foreground break-all">{config.embedding.model}</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground">Endpoint: </span>
-                <span className="text-foreground break-all">{config.embedding.base_url}</span>
-              </div>
-              <div>
-                <span className="text-muted-foreground">Dimensions: </span>
-                <span className="text-foreground">{config.embedding.dimensions}</span>
-              </div>
-            </div>
-          ) : (
-            <div className="text-xs text-muted-foreground font-mono">Loading...</div>
-          )}
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 gap-8">
-         <div>
-            <div className="bg-surface-main border border-border-main rounded-sm flex flex-col h-full min-h-[200px] overflow-hidden">
-                <div className="p-4 border-b border-border-main flex justify-between items-center bg-surface-accent">
-                    <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-foreground">Namespace Status</h3>
-                    <MaterialIcon icon="history" className="text-muted-foreground" />
-                </div>
-                <div className="flex-1 overflow-auto p-0">
-                    <div className="p-6 text-xs text-muted-foreground font-mono leading-relaxed">
-                      <p className="mb-3">Current namespace: <span className="text-primary">{namespace}</span></p>
-                      <p>All memory operations are scoped to this namespace via <code>X-Memory-Namespace</code>.</p>
-                      <div className="mt-6 border-t border-border-main pt-4">
-                        <p className="mb-3 text-[10px] uppercase tracking-wider text-muted-foreground">Recent memories</p>
-                        {recentMemories.length > 0 ? (
-                          <ul className="space-y-2">
-                            {recentMemories.map((memory) => (
-                              <li key={memory.id} className="text-xs text-foreground/85 truncate">
-                                - {memory.content}
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p className="text-xs text-muted-foreground">No memories found in this namespace yet.</p>
-                        )}
-                      </div>
-                    </div>
-                </div>
-            </div>
-         </div>
-      </div>
+      <AddMemory onSave={() => refresh(value => value + 1)} />
     </div>
-  );
-};
+    {stats === null && <div role="alert">Couldn’t load memory statistics. <button onClick={() => refresh(value => value + 1)}>Retry</button></div>}
+    <div className="metrics">
+      {metrics.map(({ label, value, unit, icon: Icon, color, note }) =>
+        <section key={label} className="panel metric">
+          <div className={'tile ' + color}><Icon /></div>
+          <div><p>{label} {note && <small>{note}</small>}</p><strong>{value?.toLocaleString() ?? "—"}</strong>{unit && <span> {unit}</span>}</div>
+        </section>)}
+    </div>
+    <div className="insights">
+      <Suspense fallback={<div className="panel activity" />}><Activity activity={stats?.activity ?? []} /></Suspense>
+      <section className="panel models">
+        <div className="art"><Wave /><h2>Model configuration</h2></div>
+        {config ? <>
+          <div className="model"><BrainCircuit /><div><p>Language model</p><b>{config.llm.model}</b><small>{config.llm.base_url}</small></div></div>
+          <div className="model"><Network /><div><p>Embedding model</p><b>{config.embedding.model}</b><small>{config.embedding.base_url}</small></div></div>
+          <div className="dimensions"><Cpu />{config.embedding.dimensions.toLocaleString()} dimensions</div>
+        </> : <p className="empty">{config === null ? "Configuration unavailable" : "Loading…"}</p>}
+      </section>
+    </div>
+    <section className="panel recent">
+      <div className="between"><h2>Recent memories</h2><Link to="/memory">View all <ArrowRight /></Link></div>
+      {recent?.length ? recent.map(memory => <MemoryCard key={memory.id} memory={memory} />) :
+        <p className="empty">{recent === undefined ? "Loading…" : recent === null ? "Couldn’t load recent memories" : "Add a memory to see it here."}</p>}
+    </section>
+  </>;
+}

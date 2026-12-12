@@ -4,7 +4,7 @@
 [![License: AGPLv3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](https://github.com/TykoDev/open-rlm-memory/blob/main/LICENSE)
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/downloads/release/python-3.11.0/)
 [![Node.js 24](https://img.shields.io/badge/node-24-green.svg)](https://nodejs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue.svg)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7.0-blue.svg)](https://www.typescriptlang.org/)
 
 > Intelligent semantic memory search with Reasoning-Language Models (RLM) for AI agents.
 
@@ -72,7 +72,16 @@ npm run dev
 # Set VITE_API_URL=http://localhost:8000 when running frontend separately
 ```
 
+### Frontend development
+
+Run `npm ci` and `npm run dev` in `frontend/`. Vite proxies `/api` and `/health` to the backend on port 8000 by default. Use `VITE_API_URL` to select another backend. The dashboard reads 30 days of UTC counts for the active namespace from `GET /api/v1/memory/stats`. Cache hits are server-wide.
+
+The build uses TypeScript 7 via the `typescript-compiler` npm alias. npm installs TypeScript 6 separately to satisfy the ESLint parser's peer dependency. Run `npm run typecheck` to use the build compiler.
+
 ### MCP Inspector (dev mode)
+
+The official Python MCP SDK 2.3.0 handles protocol negotiation, discovery, and session management. Use an SDK client or Inspector. Legacy Streamable HTTP clients must send a complete initialization request and accept both JSON and event streams. The server reports its latest supported protocol at `/mcp/info`.
+
 
 ```bash
 npx @modelcontextprotocol/inspector http://localhost:8000/mcp
@@ -140,7 +149,7 @@ See [docs/getting-started/02-configuration.md](docs/getting-started/02-configura
 | `DELETE` | `/api/v1/memory/{id}` | Delete memory |
 | `GET` | `/api/v1/memory/stats` | Namespace statistics |
 | `GET` | `/api/v1/memory/namespaces` | List all namespaces |
-| `POST` | `/mcp` | MCP JSON-RPC endpoint |
+| `GET`, `POST`, `DELETE` | `/mcp` | MCP Streamable HTTP |
 | `GET` | `/health/config` | LLM and embedding model configuration |
 | `GET` | `/docs` | Swagger UI (interactive API documentation) |
 
