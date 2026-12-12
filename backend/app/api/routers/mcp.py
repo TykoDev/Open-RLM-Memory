@@ -1,14 +1,18 @@
 """MCP router using streamable HTTP transport without auth."""
 
 import json
-import uuid
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, HTTPException, Request, status
+from jsonschema import Draft202012Validator
 from loguru import logger
+from mcp import types
+from mcp.server import Server, ServerRequestContext
+from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
+from starlette.types import Receive, Scope, Send
 
+from app.core.config import settings
 from app.database.connection import AsyncSessionLocal
 from app.services.memory_service import MemoryNotFoundError, MemoryService
 from app.services.rlm_service import rlm_service
@@ -35,9 +39,6 @@ async def oauth_protected_resource_metadata(request: Request):
 @well_known_router.get("/.well-known/oauth-protected-resource/mcp")
 async def oauth_protected_resource_metadata_mcp(request: Request):
     return await oauth_protected_resource_metadata(request)
-
-
-_sessions: dict[str, dict[str, Any]] = {}
 
 
 def _parse_iso_datetime(value: str | None) -> datetime | None:
@@ -104,9 +105,9 @@ async def _search_memory(
                 },
                 indent=2,
             )
-        except Exception as exc:
-            logger.error(f"search_memory failed: {exc}")
-            return json.dumps({"namespace": namespace, "error": str(exc), "results": [], "total": 0}, indent=2)
+        except Exception:
+            logger.error("search_memory failed")
+            return json.dumps({"namespace": namespace, "error": "Memory operation failed", "results": [], "total": 0}, indent=2)
 
 
 async def _list_memory(
@@ -150,9 +151,9 @@ async def _list_memory(
                 for memory in memories
             ]
             return json.dumps({"namespace": namespace, "results": formatted, "total": len(formatted)}, indent=2)
-        except Exception as exc:
-            logger.error(f"list_memory failed: {exc}")
-            return json.dumps({"namespace": namespace, "status": "error", "error": str(exc)}, indent=2)
+        except Exception:
+            logger.error("list_memory failed")
+            return json.dumps({"namespace": namespace, "status": "error", "error": "Memory operation failed"}, indent=2)
 
 
 async def _save_memory(
@@ -187,9 +188,9 @@ async def _save_memory(
                 },
                 indent=2,
             )
-        except Exception as exc:
-            logger.error(f"save_memory failed: {exc}")
-            return json.dumps({"namespace": namespace, "status": "error", "error": str(exc)}, indent=2)
+        except Exception:
+            logger.error("save_memory failed")
+            return json.dumps({"namespace": namespace, "status": "error", "error": "Memory operation failed"}, indent=2)
 
 
 async def _delete_memory(namespace: str, memory_id: str) -> str:
@@ -211,258 +212,183 @@ async def _delete_memory(namespace: str, memory_id: str) -> str:
             return json.dumps(
                 {"namespace": namespace, "status": "error", "error": f"Memory {memory_id} not found"}, indent=2
             )
-        except Exception as exc:
-            logger.error(f"delete_memory failed: {exc}")
-            return json.dumps({"namespace": namespace, "status": "error", "error": str(exc)}, indent=2)
+        except Exception:
+            logger.error("delete_memory failed")
+            return json.dumps({"namespace": namespace, "status": "error", "error": "Memory operation failed"}, indent=2)
 
 
-@router.post("")
-async def mcp_post(request: Request):
-    try:
-        body = await request.json()
-        method = body.get("method", "")
-        request_id = body.get("id")
-        params = body.get("params", {})
-
-        if method == "initialize":
-            response = {
-                "jsonrpc": "2.0",
-                "id": request_id,
-                "result": {
-                    "protocolVersion": "2024-11-05",
-                    "serverInfo": {"name": "Open RLM Memory", "version": "1.0.0"},
-                    "capabilities": {"tools": {"listChanged": True}},
+ns_desc = (
+    "Namespace to scope this operation. Namespaces isolate memories so different "
+    "projects or contexts don't mix. If omitted, falls back to the X-Memory-Namespace "
+    "HTTP header, then to the server default ('local')."
+)
+definitions = [
+    {
+        "name": "search_memory",
+        "description": "Search memories for a namespace using semantic similarity.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "namespace": {"type": "string", "description": ns_desc},
+                "query": {"type": "string", "description": "Natural language search query."},
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1, "maximum": 1000, "default": 10,
+                    "description": "Maximum number of results to return.",
                 },
-            }
-            session_id = str(uuid.uuid4())
-            _sessions[session_id] = {"initialized": True}
-            return Response(
-                content=json.dumps(response), media_type="application/json", headers={"mcp-session-id": session_id}
-            )
-
-        if method == "notifications/initialized":
-            return Response(content="", status_code=204)
-
-        if method == "tools/list":
-            ns_desc = (
-                "Namespace to scope this operation. Namespaces isolate memories so different "
-                "projects or contexts don't mix. If omitted, falls back to the X-Memory-Namespace "
-                "HTTP header, then to the server default ('local')."
-            )
-            tools = [
-                {
-                    "name": "search_memory",
-                    "description": "Search memories for a namespace using semantic similarity.",
-                    "inputSchema": {
-                        "type": "object",
-                        "properties": {
-                            "namespace": {"type": "string", "description": ns_desc},
-                            "query": {"type": "string", "description": "Natural language search query."},
-                            "limit": {
-                                "type": "integer",
-                                "default": 10,
-                                "description": "Maximum number of results to return.",
-                            },
-                            "enable_rlm": {
-                                "type": "boolean",
-                                "default": True,
-                                "description": "When true, enables RLM query decomposition and re-ranking for more relevant results. Disable for raw vector search.",
-                            },
-                            "memory_type": {
-                                "type": "string",
-                                "description": "Filter results to this memory type (e.g. 'knowledge', 'code_snippet').",
-                            },
-                            "session_id": {
-                                "type": "string",
-                                "description": "Optional session identifier for cache keying.",
-                            },
-                        },
-                        "required": ["query"],
-                    },
+                "enable_rlm": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "When true, enables RLM query decomposition and re-ranking for more relevant results. Disable for raw vector search.",
                 },
-                {
-                    "name": "list_memory",
-                    "description": "List memories for a namespace.",
-                    "inputSchema": {
-                        "type": "object",
-                        "properties": {
-                            "namespace": {"type": "string", "description": ns_desc},
-                            "limit": {
-                                "type": "integer",
-                                "default": 100,
-                                "description": "Maximum number of memories to return.",
-                            },
-                            "offset": {
-                                "type": "integer",
-                                "default": 0,
-                                "description": "Number of memories to skip (for pagination).",
-                            },
-                            "tags": {
-                                "type": "array",
-                                "items": {"type": "string"},
-                                "description": "Filter to memories that have all of these tags.",
-                            },
-                            "memory_type": {
-                                "type": "string",
-                                "description": "Filter to memories of this type.",
-                            },
-                            "metadata": {
-                                "type": "object",
-                                "description": "Filter by arbitrary metadata key-value pairs.",
-                            },
-                            "created_before": {
-                                "type": "string",
-                                "description": "ISO-8601 datetime upper bound for created_at.",
-                            },
-                            "created_after": {
-                                "type": "string",
-                                "description": "ISO-8601 datetime lower bound for created_at.",
-                            },
-                        },
-                    },
+                "memory_type": {
+                    "type": "string",
+                    "description": "Filter results to this memory type (e.g. 'knowledge', 'code_snippet').",
                 },
-                {
-                    "name": "save_memory",
-                    "description": (
-                        "Save a memory. The server automatically classifies the type and generates tags "
-                        "using an LLM -- just provide the content. Only set memory_type or tags if you "
-                        "need to override the auto-classification."
-                    ),
-                    "inputSchema": {
-                        "type": "object",
-                        "properties": {
-                            "namespace": {"type": "string", "description": ns_desc},
-                            "content": {
-                                "type": "string",
-                                "description": "The text content to save as a memory. Accepts any text: notes, code, conversations, facts, preferences, etc.",
-                            },
-                            "memory_type": {
-                                "type": "string",
-                                "description": "Override auto-classification. Only set this if you explicitly want a specific type.",
-                                "enum": ["knowledge", "context", "summary", "event", "code_snippet", "preference"],
-                            },
-                            "tags": {
-                                "type": "array",
-                                "items": {"type": "string"},
-                                "description": "Override auto-generated tags. Only set this if you explicitly want specific tags.",
-                            },
-                            "metadata": {
-                                "type": "object",
-                                "description": "Arbitrary key-value metadata to attach to the memory.",
-                            },
-                        },
-                        "required": ["content"],
-                    },
+                "session_id": {
+                    "type": "string",
+                    "description": "Optional session identifier for cache keying.",
                 },
-                {
-                    "name": "delete_memory",
-                    "description": "Delete one memory by id for a namespace.",
-                    "inputSchema": {
-                        "type": "object",
-                        "properties": {
-                            "namespace": {"type": "string", "description": ns_desc},
-                            "memory_id": {
-                                "type": "string",
-                                "description": "UUID of the memory to delete.",
-                            },
-                        },
-                        "required": ["memory_id"],
-                    },
-                },
-            ]
-            return Response(
-                content=json.dumps({"jsonrpc": "2.0", "id": request_id, "result": {"tools": tools}}),
-                media_type="application/json",
-            )
-
-        if method == "tools/call":
-            tool_name = params.get("name")
-            arguments = params.get("arguments", {})
-            namespace = _extract_namespace(request, arguments)
-
-            if tool_name == "search_memory":
-                result = await _search_memory(
-                    namespace=namespace, **{k: v for k, v in arguments.items() if k != "namespace"}
-                )
-            elif tool_name == "list_memory":
-                result = await _list_memory(
-                    namespace=namespace, **{k: v for k, v in arguments.items() if k != "namespace"}
-                )
-            elif tool_name == "save_memory":
-                result = await _save_memory(
-                    namespace=namespace, **{k: v for k, v in arguments.items() if k != "namespace"}
-                )
-            elif tool_name == "delete_memory":
-                result = await _delete_memory(
-                    namespace=namespace, **{k: v for k, v in arguments.items() if k != "namespace"}
-                )
-            else:
-                return Response(
-                    content=json.dumps(
-                        {
-                            "jsonrpc": "2.0",
-                            "id": request_id,
-                            "error": {"code": -32601, "message": f"Unknown tool: {tool_name}"},
-                        }
-                    ),
-                    media_type="application/json",
-                    status_code=400,
-                )
-
-            return Response(
-                content=json.dumps(
-                    {"jsonrpc": "2.0", "id": request_id, "result": {"content": [{"type": "text", "text": result}]}}
-                ),
-                media_type="application/json",
-            )
-
-        return Response(
-            content=json.dumps(
-                {
-                    "jsonrpc": "2.0",
-                    "id": request_id,
-                    "error": {"code": -32601, "message": f"Method not found: {method}"},
-                }
-            ),
-            media_type="application/json",
-            status_code=400,
-        )
-
-    except json.JSONDecodeError:
-        return Response(content=json.dumps({"error": "Invalid JSON"}), media_type="application/json", status_code=400)
-    except HTTPException as exc:
-        return Response(
-            content=json.dumps({"error": exc.detail}), media_type="application/json", status_code=exc.status_code
-        )
-    except Exception as exc:
-        logger.error(f"MCP error: {exc}")
-        return Response(content=json.dumps({"error": str(exc)}), media_type="application/json", status_code=500)
-
-
-@router.get("")
-async def mcp_get(request: Request):
-    _ = request.headers.get("mcp-session-id")
-
-    async def event_stream():
-        yield 'data: {"type": "ping"}\n\n'
-
-    return StreamingResponse(
-        event_stream(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
+            },
+            "required": ["query"],
         },
+    },
+    {
+        "name": "list_memory",
+        "description": "List memories for a namespace.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "namespace": {"type": "string", "description": ns_desc},
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1, "maximum": 1000, "default": 100,
+                    "description": "Maximum number of memories to return.",
+                },
+                "offset": {
+                    "type": "integer",
+                    "minimum": 0, "default": 0,
+                    "description": "Number of memories to skip (for pagination).",
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Filter to memories that have all of these tags.",
+                },
+                "memory_type": {
+                    "type": "string",
+                    "description": "Filter to memories of this type.",
+                },
+                "metadata": {
+                    "type": "object",
+                    "description": "Filter by arbitrary metadata key-value pairs.",
+                },
+                "created_before": {
+                    "type": "string",
+                    "description": "ISO-8601 datetime upper bound for created_at.",
+                },
+                "created_after": {
+                    "type": "string",
+                    "description": "ISO-8601 datetime lower bound for created_at.",
+                },
+            },
+        },
+    },
+    {
+        "name": "save_memory",
+        "description": (
+            "Save a memory. The server automatically classifies the type and generates tags "
+            "using an LLM -- just provide the content. Only set memory_type or tags if you "
+            "need to override the auto-classification."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "namespace": {"type": "string", "description": ns_desc},
+                "content": {
+                    "type": "string",
+                    "description": "The text content to save as a memory. Accepts any text: notes, code, conversations, facts, preferences, etc.",
+                },
+                "memory_type": {
+                    "type": "string",
+                    "description": "Override auto-classification. Only set this if you explicitly want a specific type.",
+                    "enum": ["knowledge", "context", "summary", "event", "code_snippet", "preference"],
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Override auto-generated tags. Only set this if you explicitly want specific tags.",
+                },
+                "metadata": {
+                    "type": "object",
+                    "description": "Arbitrary key-value metadata to attach to the memory.",
+                },
+            },
+            "required": ["content"],
+        },
+    },
+    {
+        "name": "delete_memory",
+        "description": "Delete one memory by id for a namespace.",
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "namespace": {"type": "string", "description": ns_desc},
+                "memory_id": {
+                    "type": "string",
+                    "description": "UUID of the memory to delete.",
+                },
+            },
+            "required": ["memory_id"],
+        },
+    },
+]
+
+tools = [types.Tool.model_validate(item) for item in definitions]
+validators = {tool.name: Draft202012Validator(tool.input_schema) for tool in tools}
+handlers = {
+    "search_memory": _search_memory,
+    "list_memory": _list_memory,
+    "save_memory": _save_memory,
+    "delete_memory": _delete_memory,
+}
+
+
+async def list_tools(
+    context: ServerRequestContext, params: types.PaginatedRequestParams | None
+) -> types.ListToolsResult:
+    return types.ListToolsResult(tools=tools)
+
+
+async def call_tool(context: ServerRequestContext, params: types.CallToolRequestParams) -> types.CallToolResult:
+    arguments = dict(params.arguments or {})
+    handler = handlers.get(params.name)
+    if not handler or not validators[params.name].is_valid(arguments):
+        return types.CallToolResult(content=[types.TextContent(type="text", text="Unknown tool or invalid arguments")], is_error=True)
+    try:
+        arguments["namespace"] = _extract_namespace(context.request, arguments)
+        result = await handler(**arguments)
+    except HTTPException:
+        result = json.dumps({"error": "Invalid memory parameters"})
+    return types.CallToolResult(
+        content=[types.TextContent(type="text", text=result)], is_error="error" in json.loads(result)
     )
 
 
-@router.delete("")
-async def mcp_delete(request: Request):
-    session_id = request.headers.get("mcp-session-id")
-    if session_id and session_id in _sessions:
-        del _sessions[session_id]
-        return {"status": "closed", "session_id": session_id}
-    return {"status": "no_session"}
+server = Server("Open RLM Memory", version=settings.VERSION, on_list_tools=list_tools, on_call_tool=call_tool)
+
+
+def create_manager() -> StreamableHTTPSessionManager:
+    return StreamableHTTPSessionManager(server, json_response=True)
+
+
+class MCPTransport:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        await scope["app"].state.mcp.handle_request(scope, receive, send)
 
 
 @router.get("/info")
@@ -470,8 +396,8 @@ async def mcp_info():
     return {
         "endpoint": "/mcp",
         "transport": "streamable-http",
-        "tools": ["search_memory", "list_memory", "save_memory", "delete_memory"],
-        "protocol_version": "2024-11-05",
+        "tools": list(handlers),
+        "protocol_version": types.LATEST_PROTOCOL_VERSION,
         "server_name": "Open RLM Memory",
         "auth_required": False,
     }

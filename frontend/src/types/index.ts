@@ -25,6 +25,7 @@ export interface MemoryStats {
   total_memories: number;
   storage_size: number;
   entries_today: number;
+  activity: { date: string; count: number }[];
   cache_hits_24h?: number;
 }
 

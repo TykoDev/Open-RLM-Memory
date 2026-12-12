@@ -1,6 +1,10 @@
-import pytest
-from app.services.rlm_service import RLMService
 from unittest.mock import AsyncMock
+
+import pytest
+
+from app.services.rlm_service import RLMService
+
+
 @pytest.mark.asyncio
 async def test_re_rank_results_ordering():
     service = RLMService()

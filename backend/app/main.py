@@ -71,9 +71,11 @@ async def _initialize_database() -> None:
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     await _initialize_database()
-    yield
+    application.state.mcp = mcp_router.create_manager()
+    async with application.state.mcp.run():
+        yield
 
 
 app = FastAPI(
@@ -108,7 +110,8 @@ app.include_router(health.router, prefix="/health", tags=["Health"])
 app.include_router(metrics.router, prefix="/metrics", tags=["Metrics"])
 app.include_router(memory.router, prefix=settings.API_V1_STR)
 app.include_router(mcp_router.well_known_router)
-app.include_router(mcp_router.router)  # MCP endpoints at /mcp
+app.include_router(mcp_router.router)
+app.router.add_route("/mcp", mcp_router.MCPTransport(), methods=["GET", "POST", "DELETE"])
 
 FRONTEND_DIST = Path(__file__).resolve().parent / "static"
 FRONTEND_INDEX = FRONTEND_DIST / "index.html"

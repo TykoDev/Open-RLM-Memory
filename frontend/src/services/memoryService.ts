@@ -5,7 +5,7 @@ import { MemoryListResponse, MemoryResult, SearchResponse, MemoryStats, ServerCo
 
 export const memoryService = {
   search: async (query: string, limit = 10, enableRlm = true, memoryType?: string): Promise<SearchResponse> => {
-    const sanitizedQuery = query.trim().length >= 3 ? query : "memory";
+    const sanitizedQuery = query.trim();
     const body: Record<string, unknown> = {
       query: sanitizedQuery,
       limit,

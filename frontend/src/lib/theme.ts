@@ -1,7 +1,7 @@
 export type Theme = "light" | "dark";
 
 const THEME_KEY = "memory-theme";
-const DEFAULT_THEME: Theme = "dark";
+const DEFAULT_THEME: Theme = "light";
 
 const normalizeTheme = (value: string | null): Theme => {
   return value === "light" || value === "dark" ? value : DEFAULT_THEME;

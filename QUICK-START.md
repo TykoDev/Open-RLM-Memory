@@ -400,7 +400,7 @@ Expected response:
   "endpoint": "/mcp",
   "transport": "streamable-http",
   "tools": ["search_memory", "list_memory", "save_memory", "delete_memory"],
-  "protocol_version": "2024-11-05",
+  "protocol_version": "2026-07-28",
   "server_name": "Open RLM Memory",
   "auth_required": false
 }

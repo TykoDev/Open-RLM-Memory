@@ -1,13 +1,20 @@
-import { TopNav } from "./TopNav";
+import { useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
+import { TopNav } from "./TopNav";
 
 export const AppLayout = () => {
-  return (
-    <div className="min-h-screen flex flex-col bg-bg-main bg-matte-texture">
-      <TopNav />
-      <main className="flex-1 max-w-[1400px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
-        <Outlet />
-      </main>
-    </div>
-  );
+  const [namespace, setNamespace] = useState(() => localStorage.getItem("memory-namespace")?.trim().toLowerCase() || "local");
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === "memory-namespace") setNamespace(event.newValue?.trim().toLowerCase() || "local");
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+
+  return <>
+    <TopNav namespace={namespace} />
+    <main key={namespace}><Outlet /></main>
+    <footer>Open RLM Memory by <a href="https://tykotech.eu">TykoTech</a></footer>
+  </>;
 };
